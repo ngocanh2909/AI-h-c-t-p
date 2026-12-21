@@ -31,10 +31,14 @@ jobs:
         run: |
           set -euo pipefail
           api() {
-            jq -n --arg q "$1" '{query: $q}' | curl -sS --fail-with-body -X POST \
-              "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
-              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-              -H "Content-Type: application/json" --data-binary @-
+            local out
+            if ! out=$(jq -n --arg q "$1" '{query: $q}' | curl -sS --fail-with-body -X POST \
+                "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+                -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                -H "Content-Type: application/json" --data-binary @- 2>&1); then
+              echo "::error::Run migrations: $out" >&2; return 1
+            fi
+            echo "$out"
           }
           api "create schema if not exists supabase_migrations;
                create table if not exists supabase_migrations.schema_migrations
@@ -49,12 +53,22 @@ jobs:
           done
       - name: Set AI secret
         if: ${{ env.GEMINI_API_KEY != '' }}
-        run: supabase secrets set GEMINI_API_KEY="$GEMINI_API_KEY" --project-ref $PROJECT_REF --yes
+        # Gọi thẳng Management API, không phụ thuộc cờ CLI hay xác nhận tương tác
+        run: |
+          body=$(jq -n --arg v "$GEMINI_API_KEY" '[{name: "GEMINI_API_KEY", value: $v}]')
+          if ! out=$(curl -sS --fail-with-body -X POST \
+              "https://api.supabase.com/v1/projects/$PROJECT_REF/secrets" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              -H "Content-Type: application/json" -d "$body" 2>&1); then
+            echo "::error::Set AI secret: $out"; exit 1
+          fi
+          echo "Đã đặt GEMINI_API_KEY"
       - name: Deploy AI function
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
           if ! supabase functions deploy ai --project-ref $PROJECT_REF --no-verify-jwt --use-api --yes 2>&1 | tee deploy.log; then
-            echo "::error::$(tail -n 5 deploy.log | tr '\n' ' ')"; exit 1
+            echo "::error::Deploy AI function: $(tail -n 5 deploy.log | tr '\n' ' ')"; exit 1
           fi
 
   pages:
