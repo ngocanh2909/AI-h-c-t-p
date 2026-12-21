@@ -15,7 +15,6 @@ Dữ liệu lưu trong PostgreSQL (Supabase) nên mọi người dùng chung kho
    | Tên | Lấy ở đâu |
    |---|---|
    | `SUPABASE_ACCESS_TOKEN` | supabase.com/dashboard/account/tokens → Generate new token |
-   | `SUPABASE_DB_URL` | Supabase → Connect → Session pooler; sao chép URI PostgreSQL và thay `[YOUR-PASSWORD]` bằng mật khẩu database |
    | `GEMINI_API_KEY` | aistudio.google.com → Get API key (miễn phí) |
 3. Repo → **Settings → Pages → Source: GitHub Actions**.
 4. Tab **Actions** → chọn *Migrate & Deploy* → **Run workflow** (hoặc chỉ cần push code).
