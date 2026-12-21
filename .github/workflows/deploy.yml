@@ -49,11 +49,11 @@ jobs:
           done
       - name: Set AI secret
         if: ${{ env.GEMINI_API_KEY != '' }}
-        run: supabase secrets set GEMINI_API_KEY="$GEMINI_API_KEY" --project-ref $PROJECT_REF
+        run: supabase secrets set GEMINI_API_KEY="$GEMINI_API_KEY" --project-ref $PROJECT_REF --yes
       - name: Deploy AI function
         run: |
           set -o pipefail
-          if ! supabase functions deploy ai --project-ref $PROJECT_REF --no-verify-jwt --use-api 2>&1 | tee deploy.log; then
+          if ! supabase functions deploy ai --project-ref $PROJECT_REF --no-verify-jwt --use-api --yes 2>&1 | tee deploy.log; then
             echo "::error::$(tail -n 5 deploy.log | tr '\n' ' ')"; exit 1
           fi
 
