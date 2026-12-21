@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QuizAI – Ôn tập cùng AI</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:#1e1b4b;color:#fff;min-height:100vh}
+  header{display:flex;justify-content:space-between;align-items:center;padding:14px 24px;background:#312e81;flex-wrap:wrap;gap:8px}
+  header h1{margin:0;font-size:22px}
+  nav button{margin-left:6px}
+  main{max-width:900px;margin:0 auto;padding:24px}
+  button{background:#8b5cf6;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer;font-weight:600}
+  button:hover{filter:brightness(1.1)} button.sec{background:#4338ca} button:disabled{opacity:.5}
+  input,textarea,select{width:100%;padding:10px;border-radius:8px;border:0;margin:4px 0 12px;font-size:15px;font-family:inherit}
+  .card{background:#312e81;border-radius:14px;padding:18px;margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+  .muted{color:#c7d2fe;font-size:14px}
+  .opts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+  .opt{padding:22px;font-size:17px;border-radius:12px;text-align:left}
+  .o0{background:#e11d48}.o1{background:#2563eb}.o2{background:#d97706}.o3{background:#16a34a}
+  .right{outline:4px solid #fff} .wrong{opacity:.35}
+  .bar{height:8px;background:#4338ca;border-radius:4px;overflow:hidden;margin:10px 0}
+  .bar div{height:100%;background:#facc15;transition:width .2s linear}
+  .q-edit{border:1px dashed #6366f1;padding:12px;border-radius:10px;margin-bottom:10px}
+  .row{display:flex;gap:8px;align-items:center}
+  .chat{height:360px;overflow:auto;background:#1e1b4b;border-radius:10px;padding:12px}
+  .msg{margin:8px 0;padding:10px 12px;border-radius:10px;white-space:pre-wrap}
+  .me{background:#4338ca;margin-left:60px}.bot{background:#3730a3;margin-right:60px}
+  table{width:100%;border-collapse:collapse} td,th{padding:8px;border-bottom:1px solid #4338ca;text-align:left}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎯 QuizAI</h1>
+  <nav>
+    <button class="sec" onclick="show('home')">Bài kiểm tra</button>
+    <button class="sec" onclick="show('create')">+ Tạo bài</button>
+    <button class="sec" onclick="show('tutor')">🤖 Gia sư AI</button>
+    <button class="sec" onclick="show('settings')">⚙️</button>
+  </nav>
+</header>
+<main>
+
+<!-- DANH SÁCH -->
+<section id="home">
+  <input id="search" placeholder="🔍 Tìm bài theo tên hoặc môn..." oninput="renderList()">
+  <div id="list" class="grid"></div>
+</section>
+
+<!-- TẠO BÀI -->
+<section id="create" class="hidden">
+  <div class="card">
+    <h2>Tạo bài kiểm tra</h2>
+    <label>Tên bài</label><input id="cTitle">
+    <div class="row">
+      <div style="flex:1"><label>Môn học</label><input id="cSubject"></div>
+      <div style="flex:1"><label>Người tạo</label><input id="cAuthor"></div>
+    </div>
+    <div class="card" style="background:#3730a3">
+      <b>✨ Tạo câu hỏi bằng AI</b>
+      <textarea id="aiTopic" rows="3" placeholder="Chủ đề hoặc dán nội dung bài học, ví dụ: Cấu trúc dữ liệu - ngăn xếp và hàng đợi"></textarea>
+      <div class="row"><input id="aiCount" type="number" value="5" min="1" max="20" style="width:90px">
+      <button id="aiBtn" onclick="aiGenerate()">Tạo bằng AI</button></div>
+    </div>
+    <div id="qEditor"></div>
+    <button class="sec" onclick="addQ()">+ Thêm câu hỏi thủ công</button>
+    <button onclick="saveQuiz()">💾 Lưu bài</button>
+  </div>
+</section>
+
+<!-- LÀM BÀI -->
+<section id="play" class="hidden">
+  <div class="card" id="playBox"></div>
+</section>
+
+<!-- GIA SƯ -->
+<section id="tutor" class="hidden">
+  <div class="card">
+    <h2>🤖 Gia sư AI</h2>
+    <div class="chat" id="chat"></div>
+    <div class="row" style="margin-top:10px">
+      <input id="chatIn" placeholder="Hỏi bất cứ điều gì về bài học..." onkeydown="if(event.key==='Enter')chat()" style="margin:0">
+      <button onclick="chat()">Gửi</button>
+    </div>
+  </div>
+</section>
+
+<!-- CÀI ĐẶT -->
+<section id="settings" class="hidden">
+  <div class="card">
+    <h2>Cài đặt AI</h2>
+    <p class="muted">Không bắt buộc: để trống thì app dùng AI chung của trang. Nhập key riêng nếu AI chung hết lượt. Key chỉ lưu trong trình duyệt của bạn.</p>
+    <label>Nhà cung cấp</label>
+    <select id="sProvider">
+      <option value="gemini">Google Gemini (miễn phí – aistudio.google.com)</option>
+      <option value="groq">Groq (miễn phí – console.groq.com)</option>
+      <option value="openrouter">OpenRouter (model :free – openrouter.ai)</option>
+    </select>
+    <label>API key</label><input id="sKey" type="password">
+    <label>Model (để trống = mặc định)</label><input id="sModel" placeholder="vd: gemini-2.5-flash / llama-3.3-70b-versatile">
+    <button onclick="saveSettings()">Lưu</button>
+  </div>
+</section>
+</main>
+
+<script>
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const DEFAULT_MODEL = {gemini:'gemini-2.5-flash', groq:'llama-3.3-70b-versatile', openrouter:'meta-llama/llama-3.3-70b-instruct:free'};
+let quizzes = [], draft = [], chatHist = [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function show(id){ ['home','create','play','tutor','settings'].forEach(s=>$(s).classList.toggle('hidden', s!==id)); if(id==='home') loadQuizzes(); if(id==='create'&&!draft.length) addQ(); }
+
+/* ---------- AI ---------- */
+function cfg(){ return {p:localStorage.getItem('ai_p')||'gemini', k:localStorage.getItem('ai_k')||'', m:localStorage.getItem('ai_m')||''}; }
+function saveSettings(){ localStorage.setItem('ai_p',$('sProvider').value); localStorage.setItem('ai_k',$('sKey').value.trim()); localStorage.setItem('ai_m',$('sModel').value.trim()); alert('Đã lưu!'); }
+async function askAI(messages, json=false){
+  const {p,k,m} = cfg();
+  if(!k){ // không có key riêng -> dùng server AI chung trên Supabase
+    const {data,error} = await db.functions.invoke('ai',{body:{messages,json}});
+    if(error) throw (error.message||error) + ' (có thể nhập key riêng ở ⚙️)';
+    if(data.error) throw data.error;
+    return data.text;
+  }
+  const model = m || DEFAULT_MODEL[p];
+  if(p==='gemini'){
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${k}`,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({contents:messages.map(x=>({role:x.role==='assistant'?'model':'user',parts:[{text:x.content}]})),
+        generationConfig: json?{responseMimeType:'application/json'}:{}})});
+    const d = await r.json(); if(d.error) throw d.error.message;
+    return d.candidates[0].content.parts.map(x=>x.text).join('');
+  }
+  const url = p==='groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
+  const r = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+k},
+    body:JSON.stringify({model,messages, ...(json&&p==='groq'?{response_format:{type:'json_object'}}:{})})});
+  const d = await r.json(); if(d.error) throw d.error.message||JSON.stringify(d.error);
+  return d.choices[0].message.content;
+}
+
+async function aiGenerate(){
+  const topic = $('aiTopic').value.trim(), n = +$('aiCount').value||5; if(!topic) return alert('Nhập chủ đề');
+  $('aiBtn').disabled=true; $('aiBtn').textContent='Đang tạo...';
+  try{
+    const txt = await askAI([{role:'user',content:
+`Tạo ${n} câu hỏi trắc nghiệm tiếng Việt về: "${topic}". Mỗi câu 4 đáp án, 1 đáp án đúng.
+Chỉ trả về JSON dạng {"questions":[{"content":"...","options":["A","B","C","D"],"correct":0,"explanation":"..."}]}`}], true);
+    const qs = JSON.parse(txt.replace(/```json|```/g,'').trim()).questions;
+    draft = draft.filter(q=>q.content.trim()).concat(qs); renderEditor();
+    if(!$('cTitle').value) $('cTitle').value = topic.slice(0,60);
+  }catch(e){ alert('Lỗi AI: '+e); }
+  $('aiBtn').disabled=false; $('aiBtn').textContent='Tạo bằng AI';
+}
+
+/* ---------- TẠO BÀI ---------- */
+function addQ(){ draft.push({content:'',options:['','','',''],correct:0,explanation:''}); renderEditor(); }
+function renderEditor(){
+  $('qEditor').innerHTML = draft.map((q,i)=>`
+  <div class="q-edit"><div class="row"><b>Câu ${i+1}</b><span style="flex:1"></span><button class="sec" onclick="draft.splice(${i},1);renderEditor()">Xóa</button></div>
+  <input value="${esc(q.content)}" placeholder="Nội dung câu hỏi" oninput="draft[${i}].content=this.value">
+  ${q.options.map((o,j)=>`<div class="row"><input type="radio" name="c${i}" style="width:auto" ${q.correct==j?'checked':''} onchange="draft[${i}].correct=${j}">
+  <input value="${esc(o)}" placeholder="Đáp án ${'ABCD'[j]}" oninput="draft[${i}].options[${j}]=this.value"></div>`).join('')}
+  <input value="${esc(q.explanation)}" placeholder="Giải thích (tuỳ chọn)" oninput="draft[${i}].explanation=this.value"></div>`).join('');
+}
+async function saveQuiz(){
+  const title=$('cTitle').value.trim(), qs=draft.filter(q=>q.content.trim()&&q.options.every(o=>String(o).trim()));
+  if(!title||!qs.length) return alert('Cần tên bài và ít nhất 1 câu hỏi đầy đủ 4 đáp án');
+  const {data,error} = await db.from('quizzes').insert({title,subject:$('cSubject').value,author:$('cAuthor').value}).select().single();
+  if(error) return alert(error.message);
+  const {error:e2} = await db.from('questions').insert(qs.map(q=>({quiz_id:data.id,content:q.content,options:q.options,correct:+q.correct,explanation:q.explanation})));
+  if(e2) return alert(e2.message);
+  draft=[]; ['cTitle','cSubject','aiTopic'].forEach(x=>$(x).value=''); renderEditor(); alert('Đã lưu bài! Mọi người đều thấy được.'); show('home');
+}
+
+/* ---------- DANH SÁCH ---------- */
+async function loadQuizzes(){
+  const {data,error} = await db.from('quizzes').select('*, questions(count)').order('created_at',{ascending:false});
+  if(error){ $('list').innerHTML=`<p>Lỗi kết nối CSDL: ${esc(error.message)}. Kiểm tra config.js</p>`; return; }
+  quizzes=data; renderList();
+}
+function renderList(){
+  const s=$('search').value.toLowerCase();
+  const l=quizzes.filter(q=>(q.title+' '+(q.subject||'')).toLowerCase().includes(s));
+  $('list').innerHTML = l.length? l.map(q=>`<div class="card"><h3 style="margin-top:0">${esc(q.title)}</h3>
+    <div class="muted">${esc(q.subject||'Chung')} • ${q.questions[0]?.count||0} câu • ${esc(q.author||'Ẩn danh')}</div><br>
+    <button onclick="startQuiz(${q.id})">▶ Làm bài</button> <button class="sec" onclick="board(${q.id})">🏆</button></div>`).join('')
+    : '<p class="muted">Chưa có bài nào. Hãy tạo bài đầu tiên!</p>';
+}
+
+/* ---------- LÀM BÀI (kiểu Quizizz) ---------- */
+let G={};
+async function startQuiz(id){
+  const player = prompt('Tên của bạn:', localStorage.getItem('player')||''); if(!player) return;
+  localStorage.setItem('player',player);
+  const {data} = await db.from('questions').select('*').eq('quiz_id',id).order('id');
+  G={id,player,qs:data.sort(()=>Math.random()-.5),i:0,score:0,wrong:[]}; show('play'); nextQ();
+}
+function nextQ(){
+  if(G.i>=G.qs.length) return finish();
+  const q=G.qs[G.i]; let t=20;
+  $('playBox').innerHTML=`<div class="row muted"><span>Câu ${G.i+1}/${G.qs.length}</span><span style="flex:1"></span><span>Điểm: ${G.score}</span></div>
+   <div class="bar"><div id="tb" style="width:100%"></div></div><h2>${esc(q.content)}</h2>
+   <div class="opts">${q.options.map((o,j)=>`<button class="opt o${j}" id="op${j}" onclick="answer(${j})">${esc(o)}</button>`).join('')}</div><div id="fb"></div>`;
+  G.start=Date.now(); clearInterval(G.timer);
+  G.timer=setInterval(()=>{ t-=.1; $('tb').style.width=(t/20*100)+'%'; if(t<=0) answer(-1); },100);
+}
+function answer(j){
+  clearInterval(G.timer); const q=G.qs[G.i]; if(G.done===G.i) return; G.done=G.i;
+  const ok=j===q.correct; if(ok) G.score+=Math.max(100,1000-Math.floor((Date.now()-G.start)/20)); else G.wrong.push({q,j});
+  q.options.forEach((_,k)=>{ const b=$('op'+k); b.disabled=true; b.classList.add(k===q.correct?'right':'wrong'); });
+  $('fb').innerHTML=`<h3>${ok?'✅ Chính xác!':'❌ Sai rồi'}</h3>${q.explanation?`<p class="muted">${esc(q.explanation)}</p>`:''}
+   <button onclick="G.i++;nextQ()">Tiếp →</button>`;
+}
+async function finish(){
+  const correct=G.qs.length-G.wrong.length;
+  await db.from('results').insert({quiz_id:G.id,player:G.player,score:G.score,total:G.qs.length});
+  $('playBox').innerHTML=`<h2>🎉 Hoàn thành!</h2><p>Đúng ${correct}/${G.qs.length} • Điểm ${G.score}</p>
+   ${G.wrong.length?`<button onclick="aiReview()">🤖 Nhờ AI giải thích câu sai</button>`:''}
+   <button class="sec" onclick="board(${G.id})">🏆 Bảng xếp hạng</button><div id="review"></div>`;
+}
+async function aiReview(){
+  $('review').innerHTML='<p class="muted">AI đang phân tích...</p>';
+  const list=G.wrong.map((w,i)=>`${i+1}. ${w.q.content}\nĐáp án: ${w.q.options.join(' | ')}\nTôi chọn: ${w.j<0?'(hết giờ)':w.q.options[w.j]}\nĐúng: ${w.q.options[w.q.correct]}`).join('\n\n');
+  try{ const r=await askAI([{role:'user',content:'Giải thích ngắn gọn bằng tiếng Việt vì sao tôi sai và kiến thức cần ôn:\n\n'+list}]);
+    $('review').innerHTML=`<div class="msg bot">${esc(r)}</div>`; }catch(e){ $('review').innerHTML='Lỗi: '+esc(e); }
+}
+async function board(id){
+  const {data}=await db.from('results').select('*').eq('quiz_id',id).order('score',{ascending:false}).limit(20);
+  show('play'); $('playBox').innerHTML=`<h2>🏆 Bảng xếp hạng</h2><table><tr><th>#</th><th>Tên</th><th>Đúng</th><th>Điểm</th></tr>
+   ${data.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.player)}</td><td>${r.total}</td><td>${r.score}</td></tr>`).join('')}</table><br>
+   <button onclick="show('home')">← Quay lại</button>`;
+}
+
+/* ---------- GIA SƯ ---------- */
+async function chat(){
+  const t=$('chatIn').value.trim(); if(!t) return; $('chatIn').value='';
+  chatHist.push({role:'user',content:t}); drawChat();
+  try{ const r=await askAI([{role:'user',content:'Bạn là gia sư thân thiện, trả lời tiếng Việt, dễ hiểu, có ví dụ.'},{role:'assistant',content:'Vâng!'},...chatHist]);
+    chatHist.push({role:'assistant',content:r}); }catch(e){ chatHist.push({role:'assistant',content:'Lỗi: '+e}); }
+  drawChat();
+}
+function drawChat(){ $('chat').innerHTML=chatHist.map(m=>`<div class="msg ${m.role==='user'?'me':'bot'}">${esc(m.content)}</div>`).join(''); $('chat').scrollTop=1e9; }
+
+/* init */
+const c=cfg(); $('sProvider').value=c.p; $('sKey').value=c.k; $('sModel').value=c.m;
+loadQuizzes();
+</script>
+</body>
+</html>
